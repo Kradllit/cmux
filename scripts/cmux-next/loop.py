@@ -913,6 +913,10 @@ def build_env(p, state) -> dict:
     env["CARGO_TARGET_DIR"] = str(p["cargo"])
     env.update(TRY_PROFILE_ENV)
     env["CMUX_LIVE_CODE_DERIVED_DATA"] = str(p["dd"])
+    # The slot builds a detached commit: the branch or PR it stands for names the build (reload.sh CMUXBranch, the DEV
+    # window's DevBuildMark).
+    if state.get("branch"):
+        env["CMUX_BUILD_BRANCH"] = str(state["branch"])
     env["CMUX_TUI_TREE_WAIT_SECONDS"] = "0"
     # The ghostty CLI helper's own zig build is not part of what a try needs, and fails with a zig older than the pin.
     env.setdefault("CMUX_SKIP_ZIG_BUILD", "1")
