@@ -464,7 +464,8 @@ extension LiveCoordinator {
 
     /// Opens the `daemon` channel and loads the workspaces; a failure or a
     /// Mac that never answers shows as a failure with Retry.
-    func bindWorkspaces(_ session: MacSession, _ link: any MacLink, prepared: Result<WorkspaceSync.Prepared, LinkError>? = nil) {
+    func bindWorkspaces(_ session: MacSession, _ link: any MacLink, prepared: Result<WorkspaceSync.Prepared, LinkError>? = nil, caller: String = #function, line: Int = #line) {
+        session.noteStart("bindWorkspaces<-\(caller):\(line)")
         // A bind of its own (a link served, Retry) ends a rebind: one bind at a time, and Retry's
         // answer is said at once. A loss of this bind's channel starts a rebind again.
         endWorkspacesRebind(session)
@@ -491,6 +492,7 @@ extension LiveCoordinator {
         // (review L4: a first failed open said "cmux not answering" through the whole redial). A try
         // the list's deadline ended (cancelled) says nothing either, even after its rebind ended.
         func rebinding() -> Bool { session.workspacesRebind?.link === link || Task.isCancelled }
+        session.noteStart("loadWorkspaces prepared=\(prepared != nil) cancelled=\(Task.isCancelled)")
         session.workspacesLoadsInFlight += 1
         defer { session.workspacesLoadsInFlight -= 1 }
         if session.currentLink === link { noteListReading(session, true) }
@@ -617,8 +619,9 @@ extension LiveCoordinator {
     /// - `retry(macID:)` binds it again, as it does any list that is not live (review H1: the store
     ///   stayed `.live`, so Retry only pinged a link that was fine, and Recovery said Connected);
     /// - the list binds again by itself, bounded (`rebindWorkspaces`), and after the last try says so.
-    func workspacesChannelLost(_ session: MacSession, lostOn owner: any MacLink) {
+    func workspacesChannelLost(_ session: MacSession, lostOn owner: any MacLink, caller: String = #function, line: Int = #line) {
         let macID = session.macID
+        session.noteStart("channelLost<-\(caller):\(line) whole=\(listWhole(session)) served=\(session.servedLink === owner)")
         // A loss said after another bind already took its place is stale (`onChannelLost` comes after
         // the close is awaited). So is the loss of a channel another link opened: a standby's channel
         // that ends after a new link is served and before its bind binds (review L4 of #66704) would
@@ -670,6 +673,7 @@ extension LiveCoordinator {
               sessions[macID] === session, let link = session.servedLink, session.currentLink === link,
               session.workspaces.daemon == nil, !listWhole(session) else { return }
         log.info("workspaces: their link is back: binding them again")
+        session.noteStart("linkBack")
         resetWorkspacesRebindTries(session)
         store.handleMacData(.connecting, macID: macID)
         rebindWorkspaces(session, link)
@@ -697,9 +701,10 @@ extension LiveCoordinator {
     private func rebindWorkspaces(_ session: MacSession, _ link: any MacLink) {
         // Single flight: a loss while the loop runs (one of its own tries failing in its setup) is
         // its own. A running loop is always this link's: a new link ends the old one (`linkChanged`).
-        guard session.workspacesRebind == nil else { return }
+        guard session.workspacesRebind == nil else { session.noteStart("rebind: already running"); return }
         let macID = session.macID
         let id = UUID()
+        session.noteStart("rebind starts whole=\(listWhole(session))")
         // task-owner: stored in `session.workspacesRebind`; ended by a bind that holds, the tries running
         // out, a bind of the coordinator's own (`bindWorkspaces`), a new link (`linkChanged`) or
         // the Mac's removal (`closeSession`), through `endWorkspacesRebind`
@@ -740,6 +745,7 @@ extension LiveCoordinator {
                     if !counted, coordinator.isBackgrounded { continue }
                 }
                 if counted { owner.workspacesRebindTries = tries + 1 }
+                owner.noteStart("rebind try \(tries + 1) lastTimedOut=\(lastTimedOut)")
                 owner.workspacesTryHeard = false
                 let serialBefore = owner.workspaces.connectionSerial
                 log.info("workspaces: binding again after their channel was lost (try \(tries + 1, privacy: .public)\(counted ? "" : ", no route said: uncounted", privacy: .public))")
@@ -768,6 +774,7 @@ extension LiveCoordinator {
                 // A try that read more of a long list before it stopped is progress, not a failure:
                 // the tries start over, so a slow relay that keeps cutting a 110-page read finishes it.
                 if (owner.workspaces.listResume?.count ?? 0) > pagesBefore { owner.workspacesRebindTries = 0 }
+                owner.noteStart("rebind try ended cancelled=\(Task.isCancelled) attemptCancelled=\(attempt.isCancelled) whole=\(coordinator.listWhole(owner)) source=\(String(describing: coordinator.store.macData[macID]?.source)) resume=\(owner.workspaces.listResume?.count ?? -1) before=\(pagesBefore) err=\(owner.workspaces.lastError ?? "nil")")
                 // Ended (a new link, Retry, the Mac's removal): the deadline now is whoever ended it's.
                 guard !Task.isCancelled else { return finished() }
                 owner.workspacesTimeout?.cancel()
@@ -888,6 +895,7 @@ extension LiveCoordinator {
             // A rebind owns the list now: its try under way ends here and counts as failed, and its
             // last try says so (review M1, L4).
             if let rebind = session.workspacesRebind {
+                session.noteStart("deadline cancels the try quiet=\(quiet)")
                 log.error("workspaces: a try to bind them again got no answer in time")
                 rebind.attempt?.cancel()
                 return
@@ -935,6 +943,7 @@ extension LiveCoordinator {
         let resume = session.workspaces.freshResume.flatMap { $0.macID == session.macID ? $0 : nil }
         guard resume != nil || session.showsFirstRows else { return false }
         log.info("workspaces: the list stopped after \(resume?.count ?? 1, privacy: .public) pages: going on on a new channel")
+        session.noteStart("resumeWorkspaces closes the channel resume=\(resume?.count ?? -1)")
         noteListReading(session, true)
         await client.close()
         return true

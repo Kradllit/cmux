@@ -70,6 +70,9 @@ final class MacSession {
     var workspacesRefusalRetryMissed = false
     /// `loadWorkspaces` runs under way (a bind, Retry, a rebind's try): a refusal retry waits for them to end.
     var workspacesLoadsInFlight = 0
+    /// TEMP: every start of a list bind or read, with its reason.
+    var listStarts: [String] = []
+    func noteStart(_ what: String) { listStarts.append("\(what) lost=\(workspacesLost) rebind=\(workspacesRebind != nil) daemon=\(workspaces.daemon != nil) first=\(showsFirstRows) tries=\(workspacesRebindTries) loads=\(workspacesLoadsInFlight)") }
     var workspacesTimeout: Task<Void, Never>?
     /// The workspaces bound again by themselves after their channel was lost on `link`, a link that
     /// stays up (bounded, `RetryBounds.workspacesRebindDelay`). One per session, and only for its

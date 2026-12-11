@@ -1402,7 +1402,7 @@ final class ClosingDaemonDialer: MacLinkDialer, @unchecked Sendable {
     /// A long read that stalls part of the way (the relay stops delivering) goes on from the page where it
     /// stopped, on the rebind's next channel, never from the first: on a slow relay that cuts it again
     /// and again, each cut costs one page, not the whole list.
-    @Test(.timeLimit(.minutes(2))) func aLongReadThatStallsGoesOnWhereItStopped() async throws {
+    @Test(.timeLimit(.minutes(4)), arguments: 0..<40) func aLongReadThatStallsGoesOnWhereItStopped(_ round: Int) async throws {
         let rig = try await rig()
         defer { rig.stop() }
         WorkspaceSync.notePages(true, macID: "m1")
@@ -1445,6 +1445,11 @@ final class ClosingDaemonDialer: MacLinkDialer, @unchecked Sendable {
         let second = Array(asked.dropFirst(11))
         #expect(second.first == 0, "the new channel's setup asks the first page: \(asked)")
         #expect(second.dropFirst().first == 10, "the read did not go on where it stopped: \(asked)")
+        // TEMP: a read that starts after this point is the bug too: wait a little and read again.
+        for _ in 0..<200 { try await letWokenTasksRun() }
+        let later = rig.dialer.pagesAfter
+        let all = Array(later.dropFirst(11))
+        #expect(all.filter { $0 > 0 && $0 < 10 }.isEmpty, "TEMPLOG round \(round) pages \(later) starts:\n\(rig.session.listStarts.joined(separator: "\n"))")
         #expect(second.filter { $0 > 0 && $0 < 10 }.isEmpty, "pages read before the stall were read again: \(asked)")
         #expect(!rig.saidNotAnswering)
     }
