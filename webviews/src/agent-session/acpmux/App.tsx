@@ -12427,6 +12427,7 @@ function AcpmuxPane({ initialChat }: { initialChat?: InitialChat }) {
     harnessHealth,
     healthHarness,
     recheckHealth,
+    harnessUpdated,
     setUpdateOffer,
     setSignInNoticeVisible,
     rulesLocal,
