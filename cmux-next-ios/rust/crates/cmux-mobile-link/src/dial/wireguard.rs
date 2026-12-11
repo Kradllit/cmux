@@ -71,14 +71,17 @@ pub const CHAT_PORT: u16 = 7430;
 pub const BODY_PORT: u16 = 7431;
 /// The overlay TCP port of the Workspaces list's stream (PROTOCOL.md "Lanes", `list`).
 pub const LIST_PORT: u16 = 7432;
+/// The overlay TCP port of a terminal's stream (PROTOCOL.md "Lanes", `terminal`).
+pub const TERMINAL_PORT: u16 = 7433;
 
 /// The tunnel's ranks between this link's TCP streams when more than one has a backlog
-/// (`cmux_wg::WgNet::set_port_rank`; lower first): input ([`INPUT_RANK`]), the chats on
-/// screen, the Workspaces list, the main stream (everything else, [`cmux_wg::UNRANKED`]),
+/// (`cmux_wg::WgNet::set_port_rank`; lower first): input ([`INPUT_RANK`]), the terminal on
+/// screen, the chats on screen, the Workspaces list, the main stream (everything else, [`cmux_wg::UNRANKED`]),
 /// then large bodies. A stream with a few packets queued is not held by any rank, so a key
 /// or a word never waits; a held stream still sends one packet each 250 ms, so none is
 /// starved. Both ends set the same ranks; each ranks what it sends.
-pub const STREAM_RANKS: [(u16, u8); 3] = [(CHAT_PORT, 50), (LIST_PORT, 75), (BODY_PORT, 200)];
+pub const STREAM_RANKS: [(u16, u8); 4] =
+    [(TERMINAL_PORT, 35), (CHAT_PORT, 50), (LIST_PORT, 75), (BODY_PORT, 200)];
 /// The input stream's rank. It shares [`LINK_PORT`] with the main stream, so each end ranks
 /// it by the phone's port of that connection once it is open.
 pub const INPUT_RANK: u8 = 25;
@@ -97,6 +100,7 @@ fn side_port(lane: crate::link::Lane) -> Option<u16> {
         crate::link::Lane::Chat => Some(CHAT_PORT),
         crate::link::Lane::Body => Some(BODY_PORT),
         crate::link::Lane::List => Some(LIST_PORT),
+        crate::link::Lane::Terminal => Some(TERMINAL_PORT),
         crate::link::Lane::Bulk | crate::link::Lane::Input => None,
     }
 }

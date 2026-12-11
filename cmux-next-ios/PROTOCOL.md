@@ -1271,15 +1271,31 @@ channels of their own, but on the main stream too. Two more lanes:
   before the lane: `"lane":"input"` on the input lane (or the main stream at
   input priority), so a Mac or a phone from before `list` sees no change. With
   it, a list load is never in front of a keystroke's echo in the input stream.
+- **The terminal's lane (`terminal`).** Negotiated the same way; WireGuard
+  `overlayIP:7433`, tailnet hello `5`. A terminal's attach `daemon` channel
+  (its `vt-state` replay, `output`, `resized`; its resize and size-lease
+  requests) opens on it with `"lane":"terminal"`. Hidden terminals stream
+  nothing ("Hidden terminals stream nothing"), so the stream carries the
+  terminal on screen. Without the stream the opener sends what it sent before
+  the lane: a bulk channel on the main stream, so a Mac or a phone from before
+  `terminal` sees no change. With it, a key's echo and a redraw are never
+  behind what a chat, the list's deltas, a file or the Mac's events already put
+  into the main stream's TCP connection: on the measured-bad link with 2% loss
+  and a chat streaming beside the terminal, an echo took 3.8 s (median) in the
+  main stream and 0.10 s in a stream of its own (`verify/terminal-latency.md`).
+  Keystrokes stay on the input lane.
 - **Scheduling.** Inside each stream as before (control, then round robin
   across its channels, 16 KiB a turn). Across streams, on WireGuard, the
   tunnel's pacer (cmux-wg `pacing.rs`) orders the link's TCP connections:
   1. A connection with a short queue (4 packets or fewer, under 12 KB in
      flight) leaves first, whatever it carries: a keystroke, a word, an ACK.
   2. Among connections with a backlog, each end ranks them (lower first):
-     input 25 (by the phone's port of that connection), `chat` 50, `list` 75,
-     main 100, `body` 200. Input and `chat` are strict: while one of them has
-     a backlog queued, a worse rank sends no new data.
+     input 25 (by the phone's port of that connection), `terminal` 35, `chat`
+     50, `list` 75, main 100, `body` 200. Input, `terminal` and `chat` are
+     strict: while one of them has a backlog queued, a worse rank sends no new
+     data. (A terminal that floods output on screen therefore holds the open
+     chat to its one packet each 250 ms for as long as it floods; keys, words
+     and anything else with a short queue still leave first by rule 1.)
   3. The ranks after `chat` share what the strict ones leave, by weight
      600/rank: `list` 8, main 6, `body` 3. With all three busy that is about
      47%, 35% and 18% of the rest; with two busy, the two weights' ratio (main
