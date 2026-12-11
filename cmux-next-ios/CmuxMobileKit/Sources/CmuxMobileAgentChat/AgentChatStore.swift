@@ -259,6 +259,9 @@ public final class AgentChatStore {
     /// The first message this phone is sending has not shown in the transcript yet (New Task):
     /// the chat still says it is starting. Read live: the source's note goes once the send ends.
     public var awaitsFirstPrompt: Bool { !hasTurns && source.awaitsFirstPrompt }
+    /// The chat's history is on its way and its source already knows there is no turn in it
+    /// (``AgentSessionSource/opensEmpty``).
+    public var opensEmpty: Bool { !hasTurns && source.opensEmpty }
     /// The source can't reach its Mac now (``AgentSessionSource/isOffline``). Read live.
     public var isOffline: Bool { source.isOffline }
 
@@ -454,10 +457,13 @@ public final class AgentChatStore {
         self.linkGrace = linkGrace
         quietStatus.update(down: source.summary.status == .disconnected || source.loadsHistory)
         linkGrace.update(down: source.summary.status == .disconnected)
+        let openMark = ChatOpenTrace.mark()
         let (held, stream) = source.openEvents()
         // What the source holds now (a reopened chat's kept turns) is applied here, so the
         // chat's first frame draws it: read from the stream, it came a main-queue turn later.
         for event in held { receive(event) }
+        ChatOpenTrace.end("store.open", openMark)
+        ChatOpenTrace.count("store.heldEvents", Double(held.count))
         task = Task { [weak self] in
             for await event in stream {
                 guard let self else { return }
@@ -1464,7 +1470,14 @@ public final class AgentChatStore {
     /// How far ahead of the reader older history is read: within this many screens of the
     /// oldest turn shown, the page before it is asked for (the desktop's transcript reads six
     /// viewports ahead; a phone's screen holds less, and its source holds one more page ahead).
+    ///
+    /// Developer builds: `CMUX_MOBILE_CHAT_READ_AHEAD_SCREENS` sets it for a bench run (how far a
+    /// fling outruns the pages at each distance); unset, it is 4.
+    #if DEBUG
+    public static let readAheadScreens: Double = ProcessInfo.processInfo.environment["CMUX_MOBILE_CHAT_READ_AHEAD_SCREENS"].flatMap(Double.init) ?? 4
+    #else
     public static let readAheadScreens: Double = 4
+    #endif
 
     /// The reader is `screensAbove` screens below the oldest turn shown (the list's scroll, each
     /// step): within ``readAheadScreens``, the page before it is asked for, long before the top
