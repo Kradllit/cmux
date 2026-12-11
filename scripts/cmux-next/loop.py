@@ -1545,7 +1545,8 @@ def remake_side(p, state, app: str, placement: str) -> None:
     state.pop("rolled_back", None)
     side(p, "stop", name, check=False, timeout=120)
     live = ["--live-code"] if state.get("build") == "live" else []
-    side(p, "make", name, "--from", app, *live, "--label", f"cmux warm {state['slot']}", timeout=600)
+    # --spare: a warm, sealed copy waits beside it, so `loop clone` forks the slot's build in about a second.
+    side(p, "make", name, "--from", app, *live, "--spare", "--label", f"cmux warm {state['slot']}", timeout=600)
     side(p, "launch", name, f"--{placement}", timeout=300)
     live = side_live_dir(p, state)
     # Patches belong to the build they were compiled against: a remade copy starts from its own code.
