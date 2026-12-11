@@ -57,6 +57,7 @@ extension DevSwitches {
         .paletteStyle,
         .workspacesKnob,
         .tabsPageMenu,
+        .chatJumpTop,
         .debugCaretTrace,
         .chatIndicator,
         .workspacesDeflate,
